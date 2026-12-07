@@ -420,8 +420,49 @@ function soloAdmin(req, res, next) {
   next();
 }
 
+// ======================= PÁGINA WEB (archivos estáticos) =======================
+// Sirve index.html, imágenes, etc. desde la carpeta de este archivo (express.static(__dirname)).
+// Por seguridad solo se entregan extensiones "de web": nunca .js, .json ni .pdf, ni las carpetas
+// documentos y node_modules. Así no se pueden descargar server.js, puente.js, package.json,
+// historial_secreto.json ni tus PDFs aunque estén en la misma carpeta.
+const EXTENSIONES_ESTATICAS = new Set([
+  ".html", ".css", ".ico", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
+  ".woff", ".woff2", ".webmanifest",
+]);
+
+function esRutaEstaticaPermitida(ruta) {
+  if (/^\/(documentos|node_modules)(\/|$)/i.test(ruta)) return false;
+  if (ruta.split("/").some((parte) => parte.startsWith("."))) return false; // .env, .git, etc.
+  const ext = path.extname(ruta).toLowerCase();
+  return ext === "" || EXTENSIONES_ESTATICAS.has(ext);
+}
+
+const servirEstaticos = express.static(__dirname, {
+  index: "index.html", // la ruta "/" carga index.html automáticamente
+  dotfiles: "ignore",
+  maxAge: "1h",
+  setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
+});
+
+app.use((req, res, next) => {
+  if (req.method !== "GET" && req.method !== "HEAD") return next();
+  let ruta;
+  try {
+    ruta = decodeURIComponent(req.path);
+  } catch {
+    return res.status(400).json({ ok: false, error: "Ruta no válida." });
+  }
+  if (!esRutaEstaticaPermitida(ruta)) return next();
+  servirEstaticos(req, res, next);
+});
+
+// Respaldo: solo se muestra si no existe index.html junto a puente.js
 app.get("/", (req, res) => {
-  res.json({ ok: true, mensaje: "Puente Yachay-MCP funcionando.", ruta_web: "POST /api/mcp" });
+  res.json({
+    ok: true,
+    mensaje: "Puente Yachay-MCP funcionando, pero no se encontró index.html junto a puente.js.",
+    ruta_web: "POST /api/mcp",
+  });
 });
 
 const api = express.Router();
@@ -510,6 +551,7 @@ app.use((req, res) => {
 app.listen(PUERTO, HOST, () => {
   console.error(`Puente escuchando en http://${HOST}:${PUERTO}`);
   console.error(`Servidor MCP: ${RUTA_SERVIDOR_MCP} (existe: ${fs.existsSync(RUTA_SERVIDOR_MCP)})`);
+  console.error(`index.html: ${path.join(__dirname, "index.html")} (existe: ${fs.existsSync(path.join(__dirname, "index.html"))})`);
   if (!ANTHROPIC_API_KEY) console.error("AVISO: falta ANTHROPIC_API_KEY; el chat, la visión, los videos y los juegos no funcionarán.");
   if (!CLAVE_API) console.error("AVISO: sin CLAVE_API, las rutas /documentos y /documento están deshabilitadas.");
   if (ORIGEN_PERMITIDO === "*") console.error("AVISO: CORS abierto a cualquier origen. Define ORIGEN_PERMITIDO con la dirección de tu web.");
