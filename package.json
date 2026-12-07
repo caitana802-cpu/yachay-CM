@@ -1,0 +1,14 @@
+{
+  "name": "puente-web-mcp",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "puente.js",
+  "scripts": {
+    "start": "node puente.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  }
+}
