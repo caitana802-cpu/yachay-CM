@@ -1,17 +1,29 @@
 import express from "express";
 import cors from "cors";
 import path from "path";
+import fs from "fs";
+import { fileURLToPath } from "url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
 // ================= CONFIGURACIÓN =================
-const PUERTO = process.env.PUERTO || 3000;
-const HOST = process.env.HOST || "127.0.0.1"; // solo accesible desde tu equipo
-const RUTA_SERVIDOR_MCP =
-  process.env.RUTA_SERVIDOR_MCP ||
-  "C:\\Users\\tecnologiam\\Downloads\\servidor.mcp\\server.js";
-const ORIGEN_PERMITIDO = process.env.ORIGEN_PERMITIDO || "*"; // ej: http://localhost:5500
+const PUERTO = process.env.PORT || 3000; // Render define PORT automáticamente
+const HOST = process.env.HOST || "0.0.0.0"; // escucha conexiones externas (necesario en Render)
+const ORIGEN_PERMITIDO = process.env.ORIGEN_PERMITIDO || "*"; // ej: https://tu-web.com
 const CLAVE_API = process.env.CLAVE_API || ""; // si la defines, la web debe enviarla en x-api-key
+
+// Busca server.js: primero la variable RUTA_SERVIDOR_MCP y luego rutas habituales
+const CANDIDATAS_MCP = [
+  process.env.RUTA_SERVIDOR_MCP,
+  path.join(__dirname, "server.js"),
+  path.join(__dirname, "..", "server.js"),
+  path.join(__dirname, "..", "servidor.mcp", "server.js"),
+  "C:\\Users\\tecnologiam\\Downloads\\servidor.mcp\\server.js",
+].filter(Boolean);
+const RUTA_SERVIDOR_MCP =
+  CANDIDATAS_MCP.find((r) => fs.existsSync(r)) || CANDIDATAS_MCP[0];
 // =================================================
 
 let clientePromesa = null;
@@ -172,4 +184,8 @@ app.use((req, res) => {
 
 app.listen(PUERTO, HOST, () => {
   console.error(`Puente web-MCP escuchando en http://${HOST}:${PUERTO}`);
+  console.error(`Servidor MCP: ${RUTA_SERVIDOR_MCP} (existe: ${fs.existsSync(RUTA_SERVIDOR_MCP)})`);
+  if (HOST === "0.0.0.0" && !CLAVE_API) {
+    console.error("AVISO: el puente es accesible desde internet y no tiene CLAVE_API. Cualquiera podría leer tus documentos.");
+  }
 });
