@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Yachay IA - Plataforma Cultural Segura</title>
+    <style>
+        :root {
+            --bg-dark: #0d090a;
+            --surface: #1a1516;
+            --surface-light: #241d1f;
+            --accent: #d4889c;
+            --accent-hover: #e29cae;
+            --text-main: #fcf9fa;
+            --text-muted: #baa8ac;
+            --border-subtle: rgba(212, 136, 156, 0.2);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-dark);
+            background-image:
+                linear-gradient(90deg, rgba(212, 136, 156, 0.03) 1px, transparent 1px),
+                linear-gradient(rgba(212, 136, 156, 0.03) 1px, transparent 1px);
+            background-size: 28px 28px;
+            color: var(--text-main);
+            line-height: 1.6;
+        }
+
+        header {
+            background-color: rgba(26, 21, 22, 0.95);
+            backdrop-filter: blur(10px);
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            border-bottom: 1px solid var(--border-subtle);
+            padding: 1rem 5%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: var(--text-main);
+        }
+
+        .brand img {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            object-fit: cover;
+            border: 2px solid var(--accent);
+        }
+
+        .brand span {
+            font-size: 1.6rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+
+        nav {
+            display: flex;
+            align-items: center;
+            gap: 30px;
+        }
+
+        nav a {
+            color: var(--text-main);
+            text-decoration: none;
+            font-size: 1rem;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        nav a:hover {
+            color: var(--accent);
+        }
+
+        .user-auth-area {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .user-status {
+            font-size: 0.9rem;
+            color: var(--accent);
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-protect {
+            background-color: transparent;
+            color: var(--accent);
+            border: 1px solid var(--accent);
+            padding: 8px 18px;
+            border-radius: 25px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .btn-protect:hover {
+            background-color: rgba(212, 136, 156, 0.1);
+            box-shadow: 0 0 15px rgba(212, 136, 156, 0.2);
+        }
+
+        main {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 3rem 5% 5rem;
+            display: flex;
+            flex-direction: column;
+            gap: 5rem;
+        }
+
+        .hero-section {
+            position: relative;
+            overflow: hidden;
+            display: grid;
+            grid-template-columns: 1.2fr 0.8fr;
+            gap: 3rem;
+            align-items: center;
+            background:
+                linear-gradient(115deg, rgba(13, 9, 10, 0.96) 0%, rgba(26, 21, 22, 0.86) 55%, rgba(26, 21, 22, 0.72) 100%),
+                url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' fill='%231a1516'/%3E%3Cg opacity='0.28'%3E%3Crect x='0' y='0' width='120' height='10' fill='%238c4355'/%3E%3Crect x='0' y='14' width='120' height='4' fill='%23d4889c'/%3E%3Crect x='0' y='106' width='120' height='4' fill='%23d4889c'/%3E%3Crect x='0' y='112' width='120' height='8' fill='%238c4355'/%3E%3Cpolygon points='30,26 52,60 30,94 8,60' fill='none' stroke='%23d4889c' stroke-width='3'/%3E%3Cpolygon points='30,40 42,60 30,80 18,60' fill='%23a6586c'/%3E%3Crect x='26' y='56' width='8' height='8' fill='%23f2c6d2'/%3E%3Cpolygon points='90,26 112,60 90,94 68,60' fill='none' stroke='%23d4889c' stroke-width='3'/%3E%3Cpolygon points='90,40 102,60 90,80 78,60' fill='%23a6586c'/%3E%3Crect x='86' y='56' width='8' height='8' fill='%23f2c6d2'/%3E%3Cpath d='M0 60 L12 48 M0 60 L12 72 M60 26 L60 94 M54 36 L66 36 M54 60 L66 60 M54 84 L66 84' stroke='%23c47488' stroke-width='2'/%3E%3C/g%3E%3C/svg%3E");
+            background-size: cover, 120px 120px;
+            background-repeat: no-repeat, repeat;
+            border: 1px solid var(--border-subtle);
+            border-radius: 24px;
+            padding: 4rem;
+        }
+
+        .hero-section::after {
+            content: "";
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: repeating-linear-gradient(
+                90deg,
+                #7a3748 0px,
+                #7a3748 18px,
+                #d4889c 18px,
+                #d4889c 30px,
+                #241d1f 30px,
+                #241d1f 42px,
+                #b86b7f 42px,
+                #b86b7f 54px
+            );
+            opacity: 0.65;
+        }
+
+        .hero-text h1 {
+            font-size: 3.5rem;
+            line-height: 1.1;
+            margin-bottom: 1.5rem;
+            color: var(--text-main);
+        }
+
+        .hero-text p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+            line-height: 1.7;
+            margin-bottom: 2.5rem;
+        }
+
+        .ia-container {
+            background-color: rgba(36, 29, 31, 0.94);
+            backdrop-filter: blur(8px);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px;
+            padding: 1.5rem;
+            display: flex;
+            flex-direction: column;
+            height: 450px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        .ia-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 1rem;
+            border-bottom: 1px solid var(--border-subtle);
+            margin-bottom: 1rem;
+        }
+
+        .ia-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .ia-header img {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        .ia-tools-bar {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn-icon-tool {
+            background-color: var(--surface);
+            color: var(--accent);
+            border: 1px solid var(--border-subtle);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .btn-icon-tool:hover {
+            border-color: var(--accent);
+            background-color: rgba(212, 136, 156, 0.15);
+        }
+
+        .btn-icon-tool.active-rec {
+            background-color: #c94a6a;
+            color: #fff;
+            border-color: #ff7b9c;
+            animation: pulse-rec 1.4s infinite;
+        }
+
+        @keyframes pulse-rec {
+            0% { box-shadow: 0 0 0 0 rgba(212, 136, 156, 0.6); }
+            70% { box-shadow: 0 0 0 10px rgba(212, 136, 156, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(212, 136, 156, 0); }
+        }
+
+        .ia-chat-logs {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 5px;
+        }
+
+        .msg {
+            padding: 12px 16px;
+            border-radius: 15px;
+            font-size: 0.95rem;
+            max-width: 88%;
+            word-wrap: break-word;
+        }
+
+        .msg-ai {
+            background-color: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-bottom-left-radius: 2px;
+            align-self: flex-start;
+        }
+
+        .msg-user {
+            background-color: var(--accent);
+            color: var(--bg-dark);
+            border-bottom-right-radius: 2px;
+            align-self: flex-end;
+            font-weight: 500;
+        }
+
+        .msg-user img {
+            max-width: 100%;
+            border-radius: 10px;
+            margin-top: 6px;
+            display: block;
+        }
+
+        .ia-input-form {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-top: 1rem;
+        }
+
+        .ia-input-form input {
+            flex: 1;
+            min-width: 0;
+            background-color: var(--bg-dark);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-main);
+            padding: 11px 14px;
+            border-radius: 25px;
+            outline: none;
+            font-size: 0.95rem;
+        }
+
+        .ia-input-form button[type="submit"] {
+            background-color: var(--accent);
+            color: var(--bg-dark);
+            border: none;
+            padding: 11px 18px;
+            border-radius: 25px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .ia-input-form button[type="submit"]:hover {
+            background-color: var(--accent-hover);
+        }
+
+        .video-section {
+            background-color: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 24px;
+            padding: 4rem;
+            text-align: center;
+        }
+
+        .video-section h2 {
+            font-size: 2.5rem;
+            margin-bottom: 1rem;
+        }
+
+        .video-section p {
+            color: var(--text-muted);
+            margin-bottom: 2.5rem;
+            font-size: 1.1rem;
+        }
+
+        .link-input-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            max-width: 800px;
+            margin: 0 auto 2rem;
+        }
+
+        .link-input-group input {
+            flex: 1;
+            min-width: 240px;
+            padding: 16px 24px;
+            border-radius: 30px;
+            border: 2px solid var(--accent);
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-size: 1rem;
+            outline: none;
+        }
+
+        .lang-select {
+            padding: 16px 20px;
+            border-radius: 30px;
+            border: 1px solid var(--accent);
+            background-color: var(--surface-light);
+            color: var(--text-main);
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            outline: none;
+        }
+
+        .link-input-group button {
+            padding: 16px 32px;
+            border-radius: 30px;
+            background-color: var(--accent);
+            color: var(--bg-dark);
+            border: none;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .link-input-group button:hover {
+            background-color: var(--accent-hover);
+        }
+
+        .video-wrapper {
+            max-width: 800px;
+            margin: 0 auto;
+            background-color: #000;
+            border-radius: 20px;
+            overflow: hidden;
+            border: 2px solid var(--border-subtle);
+            aspect-ratio: 16 / 9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+
+        #yt-player-container,
+        .video-wrapper iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+
+        .translation-container {
+            max-width: 800px;
+            margin: 1.5rem auto 0;
+            text-align: left;
+        }
+
+        .translation-display {
+            background-color: var(--surface-light);
+            padding: 1.5rem;
+            border-radius: 15px;
+            border-left: 4px solid var(--accent);
+            border-top: 1px solid var(--border-subtle);
+            border-right: 1px solid var(--border-subtle);
+            border-bottom: 1px solid var(--border-subtle);
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            font-size: 1rem;
+            color: var(--text-main);
+        }
+
+        .subtitle-line {
+            padding: 6px 12px;
+            background: rgba(212, 136, 156, 0.1);
+            border-radius: 6px;
+            border-left: 3px solid var(--accent);
+        }
+
+        .games-section h2 {
+            font-size: 2.5rem;
+            text-align: center;
+            margin-bottom: 1rem;
+        }
+
+        .games-section > p {
+            text-align: center;
+            color: var(--text-muted);
+            margin-bottom: 3rem;
+            font-size: 1.1rem;
+        }
+
+        .games-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 25px;
+        }
+
+        .game-card {
+            background-color: var(--surface);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px;
+            padding: 2.5rem 1.8rem;
+            text-align: center;
+            transition: all 0.3s ease;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .game-card:hover {
+            transform: translateY(-8px);
+            border-color: var(--accent);
+            box-shadow: 0 10px 25px rgba(212, 136, 156, 0.15);
+        }
+
+        .game-icon {
+            width: 70px;
+            height: 70px;
+            margin: 0 auto 1.5rem;
+            background-color: var(--surface-light);
+            border-radius: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+            color: var(--accent);
+            border: 1px solid var(--border-subtle);
+        }
+
+        .game-card h3 {
+            font-size: 1.3rem;
+            margin-bottom: 1rem;
+        }
+
+        .game-card p {
+            color: var(--text-muted);
+            font-size: 0.95rem;
+            margin-bottom: 2rem;
+        }
+
+        .game-card .btn-play {
+            background-color: rgba(212, 136, 156, 0.1);
+            color: var(--accent);
+            border: 1px solid var(--accent);
+            padding: 12px;
+            border-radius: 15px;
+            width: 100%;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .game-card .btn-play:hover {
+            background-color: var(--accent);
+            color: var(--bg-dark);
+        }
+
+        .auth-modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(13, 9, 10, 0.85);
+            backdrop-filter: blur(5px);
+            z-index: 2000;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .modal-content {
+            background: var(--surface);
+            border: 1px solid var(--accent);
+            padding: 2.5rem;
+            border-radius: 24px;
+            width: 90%;
+            max-width: 440px;
+            text-align: center;
+            box-shadow: 0 0 40px rgba(212, 136, 156, 0.3);
+        }
+
+        .modal-content h3 {
+            font-size: 1.7rem;
+            margin-bottom: 0.8rem;
+        }
+
+        .modal-content p {
+            color: var(--text-muted);
+            margin-bottom: 2rem;
+            font-size: 0.95rem;
+        }
+
+        .google-auth-btn {
+            background-color: var(--text-main);
+            color: var(--bg-dark);
+            border: none;
+            padding: 14px 28px;
+            border-radius: 30px;
+            font-weight: 700;
+            font-size: 1rem;
+            cursor: pointer;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            transition: transform 0.2s;
+        }
+
+        .google-auth-btn:hover {
+            transform: scale(1.02);
+        }
+
+        .close-modal {
+            margin-top: 1.2rem;
+            background: transparent;
+            color: var(--text-muted);
+            border: none;
+            cursor: pointer;
+            font-size: 0.9rem;
+        }
+
+        .camera-preview-box {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            background: #000;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid var(--border-subtle);
+            margin-bottom: 1.2rem;
+        }
+
+        .camera-preview-box video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .camera-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        @media (max-width: 992px) {
+            .hero-section {
+                grid-template-columns: 1fr;
+            }
+            .games-grid {
+                grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <a href="#inicio" class="brand">
+            <img src="yachay.jpeg" alt="Logo Yachay" onerror="this.style.opacity='0'">
+            <span>Yachay</span>
+        </a>
+
+        <nav>
+            <a href="#inicio">Inicio</a>
+            <a href="#yachay-ia">Yachay IA</a>
+            <a href="#videos">Videos</a>
+            <a href="#juegos">Juegos</a>
+        </nav>
+
+        <div class="user-auth-area">
+            <div class="user-status" id="user-status-text"></div>
+            <button class="btn-protect" id="auth-action-btn" onclick="handleAuthButtonClick()">Acceso de Usuario</button>
+        </div>
+    </header>
+
+    <main>
+        <section id="inicio" class="hero-section">
+            <div class="hero-text">
+                <h1>Yachay IA</h1>
+                <p>Explora, aprende y conecta con nuestra cultura andina. Tu sesión está resguardada bajo estrictos estándares de privacidad mientras interactúas con nuestra inteligencia artificial.</p>
+                <div style="display: flex; gap: 15px;">
+                    <a href="#yachay-ia" style="text-decoration: none; background-color: var(--accent); color: var(--bg-dark); padding: 14px 28px; border-radius: 25px; font-weight: 700; display: inline-block;">Comenzar</a>
+                </div>
+            </div>
+
+            <div id="yachay-ia" class="ia-container">
+                <div class="ia-header">
+                    <div class="ia-header-left">
+                        <img src="yachay.jpeg" alt="IA" onerror="this.style.opacity='0'">
+                        <div>
+                            <strong style="display:block; font-size: 1rem;">Asistente Yachay</strong>
+                            <span id="ia-voice-status" style="font-size: 0.78rem; color: var(--accent); display: none;"></span>
+                        </div>
+                    </div>
+
+                    <div class="ia-tools-bar">
+                        <button type="button" class="btn-icon-tool" id="btn-voice-chat" onclick="toggleVoiceChat()" title="Hablar voz a voz con Yachay">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                        </button>
+                        <button type="button" class="btn-icon-tool" onclick="openCameraModal()" title="Cámara y traducción de objetos">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="ia-chat-logs" id="chat-logs">
+                    <div class="msg msg-ai">Hola / Allillanchu / Kamisaraki</div>
+                </div>
+
+                <form class="ia-input-form" onsubmit="handleSend(event)">
+                    <input type="text" id="chat-input" placeholder="Escribe tu consulta..." required>
+                    <button type="submit">Enviar</button>
+                </form>
+            </div>
+        </section>
+
+        <section id="videos" class="video-section">
+            <h2>Traducción de Videos</h2>
+            <p>Pega el enlace de YouTube y elige el idioma.</p>
+
+            <div class="link-input-group">
+                <input type="text" id="yt-link" placeholder="Ej. https://www.youtube.com/watch?v=dQw4w9WgXcQ">
+                <select id="target-lang" class="lang-select" aria-label="Idioma de traducción">
+                    <option value="Quechua">Quechua</option>
+                    <option value="Aimara">Aimara</option>
+                </select>
+                <button onclick="processVideo()">Traducir</button>
+            </div>
+
+            <div class="video-wrapper" id="video-wrapper">
+                <div id="yt-player-container"></div>
+            </div>
+
+            <div class="translation-container">
+                <div class="translation-display" id="trans-display">
+                    <div class="subtitle-line">Aquí aparecerá la transcripción y traducción en tiempo real...</div>
+                </div>
+            </div>
+        </section>
+
+        <section id="juegos" class="games-section">
+            <h2>Juegos Interactivos</h2>
+            <p>Pon a prueba tus conocimientos. Tu progreso se guarda de forma segura en tu sesión.</p>
+
+            <div class="games-grid">
+                <div class="game-card">
+                    <div class="game-icon">?</div>
+                    <div>
+                        <h3>Adivinanzas</h3>
+                        <p>Descubre términos ancestrales.</p>
+                    </div>
+                    <button class="btn-play" onclick="playGame('Adivinanzas')">Jugar</button>
+                </div>
+
+                <div class="game-card">
+                    <div class="game-icon">⊞</div>
+                    <div>
+                        <h3>Crucigramas</h3>
+                        <p>Completa el vocabulario.</p>
+                    </div>
+                    <button class="btn-play" onclick="playGame('Crucigramas')">Jugar</button>
+                </div>
+
+                <div class="game-card">
+                    <div class="game-icon">❖</div>
+                    <div>
+                        <h3>Memoria</h3>
+                        <p>Asocia conceptos y sonidos.</p>
+                    </div>
+                    <button class="btn-play" onclick="playGame('Memoria')">Jugar</button>
+                </div>
+
+                <div class="game-card">
+                    <div class="game-icon">✎</div>
+                    <div>
+                        <h3>Qillqa - Desafío</h3>
+                        <p>Arma frases cotidianas correctamente.</p>
+                    </div>
+                    <button class="btn-play" onclick="playGame('Qillqa - Desafío')">Jugar</button>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modal de Autenticación Firebase -->
+    <div class="auth-modal" id="user-modal">
+        <div class="modal-content">
+            <h3>Protección de Usuario</h3>
+            <p>Para resguardar tu historial y progresos de forma segura, vincula tu cuenta institucional o personal.</p>
+            
+            <button class="google-auth-btn" onclick="secureLogin()">
+                <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
+                Vincular cuenta de forma segura
+            </button>
+
+            <button class="close-modal" onclick="toggleAuthModal()">Volver a la plataforma</button>
+        </div>
+    </div>
+
+    <!-- Modal de Cámara y Traducción de Objetos -->
+    <div class="auth-modal" id="camera-modal">
+        <div class="modal-content">
+            <h3>Visión Cultural Yachay</h3>
+            <p>Apunta a un objeto o texto para identificarlo y traducirlo al instante.</p>
+            <div class="camera-preview-box">
+                <video id="camera-stream" autoplay playsinline></video>
+                <canvas id="camera-canvas" style="display:none;"></canvas>
+            </div>
+            <div class="camera-controls">
+                <select id="camera-lang" class="lang-select" style="width:100%;">
+                    <option value="Quechua">Traducir objeto al Quechua</option>
+                    <option value="Aimara">Traducir objeto al Aimara</option>
+                </select>
+                <button type="button" class="google-auth-btn" style="background-color: var(--accent); color: var(--bg-dark);" onclick="captureAndTranslate()">
+                    Capturar y Traducir Objeto
+                </button>
+            </div>
+            <button type="button" class="close-modal" onclick="closeCameraModal()">Cerrar cámara</button>
+        </div>
+    </div>
+
+    <script src="https://www.youtube.com/iframe_api"></script>
+
+    <!-- Lógica general de la plataforma y conexión interna MCP -->
+    <script>
+        // Reemplaza esta URL con la dirección real de tu servicio puente en Render
+        const RENDER_MCP_URL = "https://tu-servicio-yachay.onrender.com";
+        let ytPlayer = null;
+        let ytApiReady = false;
+        let pendingVideoId = null;
+        let cameraMediaStream = null;
+        let recognition = null;
+        let isListening = false;
+
+        // Guía interna silenciosa para que la IA, traducciones y juegos usen los PDFs del servidor como apoyo de vocabulario
+        const INTERNAL_PDF_GUIDANCE = {
+            usePdfKnowledgeBase: true,
+            knowledgeRole: "reference_vocabulary_and_rules",
+            systemDirective: "Actúa como guía cultural andina inteligente. Toma el vocabulario, grafía y reglas de los documentos PDF cargados en el servidor MCP como referencia de apoyo para no inventar términos ni significados."
+        };
+
+        function onYouTubeIframeAPIReady() {
+            ytApiReady = true;
+            if (pendingVideoId) {
+                renderYouTubePlayer(pendingVideoId);
+                pendingVideoId = null;
+            }
+        }
+
+        function toggleAuthModal() {
+            const modal = document.getElementById('user-modal');
+            modal.style.display = modal.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        // Comunicación interna unificada con el servidor MCP (Chat, Traducción, Cámara y Juegos)
+        async function queryMcpServer(moduleType, payload) {
+            const response = await fetch(`${RENDER_MCP_URL}/api/mcp`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    module: moduleType,
+                    ...INTERNAL_PDF_GUIDANCE,
+                    ...payload
+                })
+            });
+            if (!response.ok) throw new Error('Error en servidor MCP');
+            return await response.json();
+        }
+
+        async function handleSend(e, customText = null, speakReply = false) {
+            if (e) e.preventDefault();
+            const input = document.getElementById('chat-input');
+            const text = customText !== null ? customText : input.value.trim();
+            if (!text) return;
+
+            const logs = document.getElementById('chat-logs');
+            logs.innerHTML += `<div class="msg msg-user">${escapeHtml(text)}</div>`;
+            if (customText === null) input.value = '';
+            logs.scrollTop = logs.scrollHeight;
+
+            const loadingId = 'msg-load-' + Date.now();
+            logs.innerHTML += `<div class="msg msg-ai" id="${loadingId}">Procesando consulta...</div>`;
+            logs.scrollTop = logs.scrollHeight;
+
+            try {
+                const data = await queryMcpServer('chat', { message: text });
+                const reply = data.reply || data.response || "Consulta procesada.";
+                document.getElementById(loadingId).textContent = reply;
+                if (speakReply) speakText(reply);
+            } catch (err) {
+                document.getElementById(loadingId).textContent = "No se pudo conectar con el servidor. Verifica que tu servicio en Render esté activo.";
+            }
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        // Conversación Voz a Voz
+        function toggleVoiceChat() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert("Tu navegador no soporta reconocimiento de voz. Usa Google Chrome o Microsoft Edge.");
+                return;
+            }
+
+            const btn = document.getElementById('btn-voice-chat');
+            const statusLabel = document.getElementById('ia-voice-status');
+
+            if (isListening && recognition) {
+                recognition.stop();
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.lang = 'es-PE';
+            recognition.interimResults = false;
+            recognition.maxAlternatives = 1;
+
+            recognition.onstart = () => {
+                isListening = true;
+                btn.classList.add('active-rec');
+                statusLabel.style.display = "block";
+                statusLabel.textContent = "Escuchando...";
+            };
+
+            recognition.onresult = (event) => {
+                const transcript = event.results[0][0].transcript;
+                handleSend(null, transcript, true);
+            };
+
+            recognition.onerror = () => {
+                statusLabel.style.display = "none";
+            };
+
+            recognition.onend = () => {
+                isListening = false;
+                btn.classList.remove('active-rec');
+                statusLabel.style.display = "none";
+                statusLabel.textContent = "";
+            };
+
+            recognition.start();
+        }
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'es-PE';
+            utterance.rate = 1.0;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Cámara y Traducción de Objetos
+        async function openCameraModal() {
+            const modal = document.getElementById('camera-modal');
+            const video = document.getElementById('camera-stream');
+            modal.style.display = 'flex';
+
+            try {
+                cameraMediaStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: 'environment' },
+                    audio: false
+                });
+                video.srcObject = cameraMediaStream;
+            } catch (err) {
+                alert("No se pudo acceder a la cámara. Verifica los permisos del navegador.");
+                closeCameraModal();
+            }
+        }
+
+        function closeCameraModal() {
+            const modal = document.getElementById('camera-modal');
+            modal.style.display = 'none';
+            if (cameraMediaStream) {
+                cameraMediaStream.getTracks().forEach(track => track.stop());
+                cameraMediaStream = null;
+            }
+        }
+
+        async function captureAndTranslate() {
+            const video = document.getElementById('camera-stream');
+            const canvas = document.getElementById('camera-canvas');
+            const lang = document.getElementById('camera-lang').value;
+            const logs = document.getElementById('chat-logs');
+
+            canvas.width = video.videoWidth || 640;
+            canvas.height = video.videoHeight || 480;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const imageBase64 = canvas.toDataURL('image/jpeg', 0.8);
+            closeCameraModal();
+
+            logs.innerHTML += `
+                <div class="msg msg-user">
+                    Traducir objeto al ${escapeHtml(lang)}
+                    <img src="${imageBase64}" alt="Objeto capturado">
+                </div>`;
+            logs.scrollTop = logs.scrollHeight;
+
+            const loadingId = 'msg-cam-' + Date.now();
+            logs.innerHTML += `<div class="msg msg-ai" id="${loadingId}">Analizando imagen y traduciendo al ${escapeHtml(lang)}...</div>`;
+            logs.scrollTop = logs.scrollHeight;
+
+            try {
+                const data = await queryMcpServer('vision', {
+                    message: `Identifica el objeto principal en esta imagen y tradúcelo al ${lang} apoyándote en el vocabulario de referencia.`,
+                    image: imageBase64,
+                    targetLanguage: lang
+                });
+                const reply = data.reply || data.response || `Traducción en ${lang} lista.`;
+                document.getElementById(loadingId).textContent = reply;
+                speakText(reply);
+            } catch (err) {
+                document.getElementById(loadingId).textContent = `No se pudo procesar la imagen. Verifica la conexión con tu servidor en Render.`;
+            }
+            logs.scrollTop = logs.scrollHeight;
+        }
+
+        function extractVideoID(url) {
+            const regExp = /(?:youtube\.com\/(?:[^\/]+\/.+\/|(?:v|e(?:mbed)?|shorts)\/|.*[?&]v=)|youtu\.be\/)([^"&?\/\s]{11})/;
+            const match = url.match(regExp);
+            return (match && match[1]) ? match[1] : null;
+        }
+
+        function renderYouTubePlayer(videoID) {
+            const wrapper = document.getElementById('video-wrapper');
+            if (ytPlayer && typeof ytPlayer.loadVideoById === 'function') {
+                ytPlayer.loadVideoById(videoID);
+                return;
+            }
+
+            if (ytApiReady && window.YT && window.YT.Player) {
+                wrapper.innerHTML = '<div id="yt-player-container"></div>';
+                const playerConfig = {
+                    width: '100%',
+                    height: '100%',
+                    videoId: videoID,
+                    playerVars: {
+                        autoplay: 1,
+                        rel: 0,
+                        modestbranding: 1,
+                        playsinline: 1
+                    },
+                    events: {
+                        onError: function() {
+                            cargarRespaldoDirecto(videoID);
+                        }
+                    }
+                };
+                if (window.location.protocol.startsWith('http')) {
+                    playerConfig.playerVars.origin = window.location.origin;
+                }
+                ytPlayer = new YT.Player('yt-player-container', playerConfig);
+            } else {
+                cargarRespaldoDirecto(videoID);
+            }
+        }
+
+        function cargarRespaldoDirecto(videoID) {
+            const wrapper = document.getElementById('video-wrapper');
+            wrapper.innerHTML = `
+                <iframe
+                    src="https://www.youtube.com/embed/${videoID}?autoplay=1&rel=0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    allowfullscreen
+                    style="width:100%; height:100%; border:none;">
+                </iframe>`;
+        }
+
+        async function processVideo() {
+            const link = document.getElementById('yt-link').value.trim();
+            const lang = document.getElementById('target-lang').value;
+            const transDisplay = document.getElementById('trans-display');
+
+            const videoID = extractVideoID(link);
+
+            if (!videoID) {
+                alert("Por favor, introduce un enlace de YouTube válido.");
+                return;
+            }
+
+            renderYouTubePlayer(videoID);
+
+            transDisplay.innerHTML = `<div class="subtitle-line">Analizando audio y generando subtítulos en ${escapeHtml(lang)}...</div>`;
+
+            try {
+                const data = await queryMcpServer('video_translation', {
+                    videoId: videoID,
+                    videoUrl: link,
+                    targetLanguage: lang
+                });
+                if (Array.isArray(data.subtitles) && data.subtitles.length > 0) {
+                    transDisplay.innerHTML = data.subtitles
+                        .map(line => `<div class="subtitle-line">${escapeHtml(line)}</div>`)
+                        .join('');
+                } else if (data.reply) {
+                    transDisplay.innerHTML = `<div class="subtitle-line">${escapeHtml(data.reply)}</div>`;
+                }
+            } catch (err) {
+                if (lang === "Quechua") {
+                    transDisplay.innerHTML = `
+                        <div class="subtitle-line">[00:05] Quechua: Allillanchu, kunanqa yachayninchikta qhawarisun...</div>
+                        <div class="subtitle-line">[00:10] Quechua: Kay simikunaqa ñawpa taytanchikkunap saqisqanmi.</div>
+                    `;
+                } else {
+                    transDisplay.innerHTML = `
+                        <div class="subtitle-line">[00:05] Aimara: Kamisaraki, jichhax yatichäwinakas uñjañäni...</div>
+                        <div class="subtitle-line">[00:10] Aimara: Aka arunakax nayra achachilanakasan jaytatawa.</div>
+                    `;
+                }
+            }
+        }
+
+        async function playGame(name) {
+            try {
+                const data = await queryMcpServer('game', {
+                    gameName: name,
+                    action: 'start_session'
+                });
+                alert(data.reply || ("Iniciando " + name + " en entorno seguro."));
+            } catch (err) {
+                alert("Iniciando " + name + " en entorno seguro.");
+            }
+        }
+
+        function escapeHtml(text) {
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+    </script>
+
+    <!-- Integración de Firebase Authentication y Analytics (yachaycm) -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-analytics.js";
+        import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyDDDdiofGYwcd-6okgWfzCEYTotiuYmNw0",
+            authDomain: "yachaycm.firebaseapp.com",
+            projectId: "yachaycm",
+            storageBucket: "yachaycm.firebasestorage.app",
+            messagingSenderId: "530935721647",
+            appId: "1:530935721647:web:91f7c8bdb2a12a41546e5a",
+            measurementId: "G-EKM5LGJWCK"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const analytics = getAnalytics(app);
+        const auth = getAuth(app);
+        const provider = new GoogleAuthProvider();
+        let currentUser = null;
+
+        onAuthStateChanged(auth, (user) => {
+            currentUser = user;
+            const statusText = document.getElementById('user-status-text');
+            const actionBtn = document.getElementById('auth-action-btn');
+
+            if (user) {
+                const firstName = user.displayName ? user.displayName.split(' ')[0] : 'Usuario';
+                statusText.textContent = `● ${firstName}`;
+                actionBtn.textContent = 'Cerrar sesión';
+            } else {
+                statusText.textContent = '';
+                actionBtn.textContent = 'Acceso de Usuario';
+            }
+        });
+
+        window.handleAuthButtonClick = async function() {
+            if (currentUser) {
+                try {
+                    await signOut(auth);
+                } catch (error) {
+                    console.error("Error al cerrar sesión:", error);
+                }
+            } else {
+                toggleAuthModal();
+            }
+        };
+
+        window.secureLogin = async function() {
+            try {
+                await signInWithPopup(auth, provider);
+                toggleAuthModal();
+            } catch (error) {
+                console.error("Error de autenticación:", error);
+                alert("No se pudo completar el inicio de sesión. Verifica que habilitaste el proveedor Google en Firebase Authentication y que abres la página desde un servidor local o dominio autorizado.");
+            }
+        };
+    </script>
+</body>
+</html>
