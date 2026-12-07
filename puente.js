@@ -3,9 +3,11 @@ import cors from "cors";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
+import { createRequire } from "module";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
+const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // ======================= CONFIGURACIÓN =======================
@@ -15,6 +17,7 @@ const ORIGEN_PERMITIDO = process.env.ORIGEN_PERMITIDO || "*"; // ej: https://yac
 const CLAVE_API = process.env.CLAVE_API || ""; // protege /documentos, /documento y /muestra (rutas administrativas)
 const LIMITE_PETICIONES_MIN = Number(process.env.LIMITE_PETICIONES_MIN || 30); // por IP y por minuto
 
+// Dónde está el servidor MCP (server.js). Solo se usa para ubicar su carpeta y para /salud.
 const CANDIDATAS_MCP = [
   process.env.RUTA_SERVIDOR_MCP,
   path.join(__dirname, "server.js"),
@@ -34,24 +37,288 @@ const detectarIdioma = (texto) =>
   /aimara|aymara/i.test(texto) ? "Aimara" : /quechua|runasimi/i.test(texto) ? "Quechua" : "";
 const normalizar = (s) =>
   String(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9\s]/g, " ");
+const limpiarEspacios = (s) => normalizar(s).replace(/\s+/g, " ").trim();
 const recortar = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
-// ======================= CONEXIÓN MCP =======================
+// ======================= BIBLIOTECA: LECTURA DE LOS PDFs (con respaldo seguro) =======================
+// Lee los documentos directamente de la carpeta "documentos" del servidor MCP. Si la carpeta o los
+// archivos no existen (o no se pueden leer) NO se lanza ningún error: se devuelve un "estado" y el
+// flujo continúa con una respuesta autónoma.
+const EXT_VOCABULARIO = [".pdf", ".txt", ".md", ".csv"];
+const cacheTextos = new Map(); // ruta -> { mtime, texto, lineas }
+
+const PALABRAS_VACIAS = new Set([
+  "que", "los", "las", "una", "uno", "unos", "unas", "del", "por", "con", "para", "como", "pero",
+  "esta", "este", "esto", "ese", "esa", "muy", "mas", "sus", "mis", "tus", "hay", "son", "era",
+  "ser", "fue", "hola", "dime", "dame", "cual", "cuales", "cuando", "donde", "quien", "dice",
+  "decir", "significa", "palabra", "palabras", "traduce", "traducir", "traduccion", "quechua",
+  "aimara", "aymara", "runasimi", "idioma", "frase", "favor", "puedes", "quiero", "sobre"
+]);
+
+const MENSAJES_ESTADO = {
+  sin_carpeta: "Todavía no hay una carpeta «documentos» con material de referencia en el servidor, así que no puedo buscar vocabulario.",
+  sin_archivos: "La carpeta «documentos» está vacía, así que no puedo buscar vocabulario.",
+  sin_texto: "No pude extraer texto de los documentos (¿son PDFs escaneados como imagen?).",
+};
+const mensajeEstado = (estado) =>
+  `${MENSAJES_ESTADO[estado] || "No hay documentos de referencia disponibles."} Sube tus PDFs de Quechua y Aimara a esa carpeta y vuelve a intentarlo.`;
+
+let pdfParseFn;
+function obtenerPdfParse() {
+  if (pdfParseFn !== undefined) return pdfParseFn;
+  try {
+    pdfParseFn = require("pdf-parse/lib/pdf-parse.js");
+  } catch (e) {
+    console.error("pdf-parse no está disponible; se omitirán los PDFs:", e.message);
+    pdfParseFn = null;
+  }
+  return pdfParseFn;
+}
+
+// Busca la carpeta "documentos" empezando por la del servidor MCP; se revisa en cada consulta
+function carpetaDocumentos() {
+  const candidatas = [
+    process.env.RUTA_DOCUMENTOS,
+    path.join(path.dirname(RUTA_SERVIDOR_MCP), "documentos"),
+    path.join(__dirname, "documentos"),
+    path.join(__dirname, "..", "documentos"),
+    path.join(__dirname, "..", "servidor.mcp", "documentos"),
+  ].filter(Boolean);
+  for (const c of candidatas) {
+    try {
+      if (fs.statSync(c).isDirectory()) return c;
+    } catch {
+      /* no existe: se prueba la siguiente */
+    }
+  }
+  return null;
+}
+
+function rutasRelativas(carpeta, base = "") {
+  let entradas = [];
+  try {
+    entradas = fs.readdirSync(carpeta, { withFileTypes: true });
+  } catch (e) {
+    console.error(`No se pudo leer la carpeta ${carpeta}:`, e.code || e.message);
+    return [];
+  }
+  let resultado = [];
+  for (const e of entradas) {
+    const rel = base ? path.join(base, e.name) : e.name;
+    if (e.isDirectory()) resultado = resultado.concat(rutasRelativas(path.join(carpeta, e.name), rel));
+    else resultado.push(rel);
+  }
+  return resultado;
+}
+
+// Devuelve { mtime, texto, lineas } o null si el archivo no se puede leer
+async function leerTexto(ruta) {
+  let mtime;
+  try {
+    mtime = fs.statSync(ruta).mtimeMs;
+  } catch {
+    return null;
+  }
+  const guardado = cacheTextos.get(ruta);
+  if (guardado && guardado.mtime === mtime) return guardado;
+  try {
+    let texto;
+    if (path.extname(ruta).toLowerCase() === ".pdf") {
+      const pdfParse = obtenerPdfParse();
+      if (!pdfParse) return null;
+      texto = (await pdfParse(fs.readFileSync(ruta))).text;
+    } else {
+      texto = fs.readFileSync(ruta, "utf8");
+    }
+    const nuevo = { mtime, texto, lineas: null };
+    cacheTextos.set(ruta, nuevo);
+    return nuevo;
+  } catch (e) {
+    console.error(`No se pudo leer ${ruta}:`, e.code || e.message);
+    return null;
+  }
+}
+
+// Reconoce líneas tipo "palabra: significado", "palabra - significado", "palabra = significado"
+function parsearEntrada(linea) {
+  const m = /^([^:–—=|\t]{1,45}?)\s*(?::|–|—|=|\||\s-\s|\t)\s*(.{2,120})$/.exec(linea);
+  if (!m) return null;
+  const izq = m[1].trim();
+  const der = m[2].trim();
+  if (!/[a-záéíóúñü]/i.test(izq) || !/[a-záéíóúñü]/i.test(der)) return null;
+  if (izq.split(/\s+/).length > 5) return null;
+  return { izq, der, izqN: limpiarEspacios(izq), derN: limpiarEspacios(der) };
+}
+
+function lineasDe(c, rel) {
+  if (!c.lineas) {
+    c.lineas = c.texto
+      .split(/\r?\n/)
+      .map((l) => l.replace(/\s+/g, " ").trim())
+      .filter((l) => l.length >= 3 && l.length <= 200)
+      .map((l) => ({ archivo: rel, texto: l, norm: " " + limpiarEspacios(l) + " ", entrada: parsearEntrada(l) }));
+  }
+  return c.lineas;
+}
+
+function patronIdioma(idioma) {
+  const n = limpiarEspacios(idioma || "");
+  if (n === "quechua") return /quechua|runasimi|kichwa/i;
+  if (n === "aimara" || n === "aymara") return /aimara|aymara/i;
+  return null;
+}
+
+// Carga las líneas de todos los documentos. estado: ok | sin_carpeta | sin_archivos | sin_texto
+async function cargarCorpus(idioma = "") {
+  const vacio = (estado) => ({ estado, lineas: [], filtrado: false, archivos: 0 });
+  const carpeta = carpetaDocumentos();
+  if (!carpeta) return vacio("sin_carpeta");
+
+  const rels = rutasRelativas(carpeta).filter((r) => EXT_VOCABULARIO.includes(path.extname(r).toLowerCase()));
+  if (!rels.length) return vacio("sin_archivos");
+
+  const porArchivo = new Map();
+  for (const rel of rels) {
+    const c = await leerTexto(path.join(carpeta, rel));
+    if (c) porArchivo.set(rel, lineasDe(c, rel));
+  }
+  if (!porArchivo.size) return vacio("sin_texto");
+
+  const re = patronIdioma(idioma);
+  const coinciden = re ? [...porArchivo.keys()].filter((r) => re.test(r)) : [];
+  const usar = coinciden.length ? coinciden : [...porArchivo.keys()];
+  return {
+    estado: "ok",
+    lineas: usar.flatMap((r) => porArchivo.get(r)),
+    filtrado: coinciden.length > 0,
+    archivos: porArchivo.size,
+  };
+}
+
+function tokensDe(texto) {
+  return [
+    ...new Set(
+      normalizar(texto)
+        .split(/\s+/)
+        .filter((t) => t.length >= 3 && !PALABRAS_VACIAS.has(t))
+    ),
+  ];
+}
+
+const limitarNumero = (x, min, max, defecto) => {
+  const n = Number(x);
+  return Number.isFinite(n) ? Math.min(Math.max(Math.round(n), min), max) : defecto;
+};
+
+function barajar(arreglo) {
+  const r = [...arreglo];
+  for (let i = r.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [r[i], r[j]] = [r[j], r[i]];
+  }
+  return r;
+}
+
+// Para cada palabra de la consulta devuelve las líneas de los documentos que la contienen
+async function buscarEntradas({ consulta = "", idioma = "", maxPalabras = 12, maxPorPalabra = 3 }) {
+  const corpus = await cargarCorpus(idioma);
+  if (corpus.estado !== "ok") return { estado: corpus.estado, resultados: {}, sinResultados: [], filtrado: false };
+
+  const tokens = tokensDe(consulta).slice(0, limitarNumero(maxPalabras, 1, 150, 12));
+  const porPalabra = limitarNumero(maxPorPalabra, 1, 10, 3);
+  const resultados = {};
+  const sinResultados = [];
+
+  for (const tok of tokens) {
+    let aciertos = corpus.lineas.filter((l) => l.norm.includes(" " + tok + " "));
+    if (!aciertos.length && tok.length >= 4) aciertos = corpus.lineas.filter((l) => l.norm.includes(" " + tok));
+    if (!aciertos.length) {
+      sinResultados.push(tok);
+      continue;
+    }
+    const puntaje = (l) =>
+      l.entrada && (l.entrada.izqN === tok || l.entrada.derN === tok) ? 0 : l.norm.startsWith(" " + tok) ? 1 : 2;
+    aciertos.sort((a, b) => puntaje(a) - puntaje(b) || a.texto.length - b.texto.length);
+
+    const vistos = new Set();
+    resultados[tok] = [];
+    for (const l of aciertos) {
+      if (vistos.has(l.texto)) continue;
+      vistos.add(l.texto);
+      resultados[tok].push({ archivo: l.archivo, texto: l.texto });
+      if (resultados[tok].length >= porPalabra) break;
+    }
+  }
+  return { estado: "ok", resultados, sinResultados, filtrado: corpus.filtrado };
+}
+
+// Entradas "palabra: significado" al azar, para armar los juegos
+async function entradasParaJuego({ cantidad = 4, idioma = "", minPalabras = 1, maxPalabras = 5 }) {
+  const corpus = await cargarCorpus(idioma);
+  if (corpus.estado !== "ok") return { estado: corpus.estado, entradas: [], filtrado: false };
+
+  const minP = limitarNumero(minPalabras, 1, 5, 1);
+  const maxP = limitarNumero(maxPalabras, minP, 5, 5);
+  const vistos = new Set();
+  const unicas = corpus.lineas
+    .filter((l) => l.entrada)
+    .map((l) => ({ izq: l.entrada.izq, der: l.entrada.der }))
+    .filter((e) => {
+      const n = e.izq.split(/\s+/).length;
+      return (
+        e.izq.length >= 2 && e.izq.length <= 30 &&
+        e.der.length >= 2 && e.der.length <= 60 &&
+        !/\d/.test(e.izq) && !/\d/.test(e.der) &&
+        n >= minP && n <= maxP
+      );
+    })
+    .filter((e) => {
+      const k = limpiarEspacios(e.izq);
+      if (vistos.has(k)) return false;
+      vistos.add(k);
+      return true;
+    });
+
+  return {
+    estado: "ok",
+    entradas: barajar(unicas).slice(0, limitarNumero(cantidad, 1, 10, 4)),
+    filtrado: corpus.filtrado,
+  };
+}
+
+// Diagnóstico: cuántas líneas se reconocen como entrada de diccionario
+async function muestraVocabulario(cantidad = 8) {
+  const corpus = await cargarCorpus("");
+  if (corpus.estado !== "ok") return { estado: corpus.estado, mensaje: mensajeEstado(corpus.estado) };
+  const entradas = corpus.lineas.filter((l) => l.entrada);
+  const otras = corpus.lineas.filter((l) => !l.entrada);
+  const n = limitarNumero(cantidad, 1, 20, 8);
+  return {
+    estado: "ok",
+    archivos: corpus.archivos,
+    lineas: corpus.lineas.length,
+    entradasReconocidas: entradas.length,
+    ejemploEntradas: barajar(entradas).slice(0, n).map((l) => `(${l.archivo}) ${l.texto}`),
+    ejemploLineasNoReconocidas: barajar(otras).slice(0, Math.min(n, 5)).map((l) => `(${l.archivo}) ${l.texto}`),
+  };
+}
+
+// ======================= SERVIDOR MCP (solo diagnóstico en /salud) =======================
+// Las peticiones de la web ya NO llaman a herramientas MCP: leen los documentos directamente.
 let clientePromesa = null;
 
 async function conectarMCP() {
+  if (!fs.existsSync(RUTA_SERVIDOR_MCP)) throw new Error("No se encontró server.js");
   const transporte = new StdioClientTransport({
     command: process.execPath,
     args: [RUTA_SERVIDOR_MCP],
     cwd: path.dirname(RUTA_SERVIDOR_MCP),
   });
-  const cliente = new Client({ name: "puente-web-mcp", version: "3.0.0" }, { capabilities: {} });
+  const cliente = new Client({ name: "puente-web-mcp", version: "3.1.0" }, { capabilities: {} });
   transporte.onclose = () => {
-    console.error("Conexión MCP cerrada; se reconectará en la próxima petición.");
     clientePromesa = null;
   };
   await cliente.connect(transporte);
-  console.error("Conectado al servidor MCP:", RUTA_SERVIDOR_MCP);
   return cliente;
 }
 
@@ -65,61 +332,47 @@ function obtenerCliente() {
   return clientePromesa;
 }
 
-async function llamarHerramienta(nombre, argumentos = {}) {
-  const cliente = await obtenerCliente();
-  const resultado = await cliente.callTool({ name: nombre, arguments: argumentos });
-  const texto = (resultado.content || [])
-    .filter((c) => c.type === "text")
-    .map((c) => c.text)
-    .join("\n");
-  if (resultado.isError) throw new Error(texto || "Error en la herramienta MCP");
-  return texto;
-}
-
-async function llamarHerramientaJSON(nombre, argumentos = {}) {
+async function estadoMCP() {
   try {
-    return JSON.parse(await llamarHerramienta(nombre, argumentos));
+    const espera = new Promise((_, rechazar) => setTimeout(() => rechazar(new Error("tiempo agotado")), 10000));
+    const cliente = await Promise.race([obtenerCliente(), espera]);
+    const { tools } = await cliente.listTools();
+    return { conectado: true, herramientas: tools.map((t) => t.name) };
   } catch (e) {
-    console.error(`Fallo la herramienta ${nombre}:`, e.message);
-    throw err(502, "No se pudo consultar los documentos de referencia.");
+    console.error("MCP no disponible:", e.message);
+    return { conectado: false, motivo: "No se pudo iniciar o consultar el servidor MCP (la web sigue funcionando sin él)." };
   }
 }
-
-const MENSAJE_SIN_REFERENCIA =
-  "No encontré documentos de referencia en el servidor (carpeta documentos vacía o sin texto legible).";
 
 // ======================= MÓDULO: CHAT (búsqueda en los PDFs) =======================
 async function moduloChat(body) {
   const texto = limpiarTexto(body.message, 500);
   if (!texto) throw err(400, "Falta el mensaje.");
 
-  const datos = await llamarHerramientaJSON("buscar_entradas", {
+  const datos = await buscarEntradas({
     consulta: texto,
     idioma: detectarIdioma(texto),
     maxPalabras: 8,
     maxPorPalabra: 3,
   });
-  if (datos.sinReferencia) return { reply: MENSAJE_SIN_REFERENCIA };
+  if (datos.estado !== "ok") return { reply: mensajeEstado(datos.estado) };
 
-  const grupos = Object.entries(datos.resultados || {});
+  const grupos = Object.entries(datos.resultados);
+  const faltan = datos.sinResultados.length
+    ? `Sin entradas para: ${datos.sinResultados.slice(0, 5).join(", ")}.`
+    : "";
   if (!grupos.length) {
     return {
       reply:
         "Allillanchu / Kamisaraki. Escribe una palabra en español, quechua o aimara y te muestro lo que dicen mis documentos de referencia. " +
-        (datos.sinResultados?.length
-          ? `No encontré entradas para: ${datos.sinResultados.slice(0, 5).join(", ")}.`
-          : "")
+        faltan,
     };
   }
-
   const cuerpo = grupos
     .map(([palabra, lineas]) => `• ${palabra}: ${lineas.map((l) => recortar(l.texto, 120)).join(" | ")}`)
     .join("\n");
-  const faltan = datos.sinResultados?.length
-    ? `\nSin entradas para: ${datos.sinResultados.slice(0, 5).join(", ")}.`
-    : "";
   return {
-    reply: `Esto dicen mis documentos de referencia:\n${cuerpo}${faltan}\n(Búsqueda directa en tus PDFs; no genero frases nuevas.)`,
+    reply: `Esto dicen mis documentos de referencia:\n${cuerpo}${faltan ? "\n" + faltan : ""}\n(Búsqueda directa en tus PDFs; no genero frases nuevas.)`,
   };
 }
 
@@ -185,11 +438,7 @@ async function obtenerSubtitulosYouTube(videoId) {
     "Accept-Language": "es-419,es;q=0.9,en;q=0.8",
     Cookie: "CONSENT=YES+1",
   };
-  const pagina = await fetchConTiempo(
-    `https://www.youtube.com/watch?v=${videoId}&hl=es`,
-    { headers: cabeceras },
-    15000
-  );
+  const pagina = await fetchConTiempo(`https://www.youtube.com/watch?v=${videoId}&hl=es`, { headers: cabeceras }, 15000);
   const html = await pagina.text();
   const pistas = extraerArregloJSON(html, '"captionTracks":');
   if (!Array.isArray(pistas) || !pistas.length) return [];
@@ -237,50 +486,48 @@ async function moduloVideo(body) {
   }
   if (!id) throw err(400, "Enlace de YouTube no válido.");
 
-  const sinSubtitulos = {
-    subtitles: [],
-    reply:
-      "No pude obtener los subtítulos de este video (puede no tenerlos o YouTube bloqueó la consulta desde el servidor).",
-  };
-
-  let bloques;
+  let bloques = [];
   try {
     bloques = await obtenerSubtitulosYouTube(id);
   } catch (e) {
     console.error("Error obteniendo subtítulos:", e.message);
-    return sinSubtitulos;
   }
-  if (!bloques.length) return sinSubtitulos;
-
-  let datos;
-  try {
-    datos = await llamarHerramientaJSON("buscar_entradas", {
-      consulta: bloques.map((b) => b.texto).join(" ").slice(0, 8000),
-      idioma,
-      maxPalabras: 150,
-      maxPorPalabra: 1,
-    });
-  } catch {
-    return { subtitles: [], reply: "No pude consultar los documentos de referencia en este momento." };
+  if (!bloques.length) {
+    return {
+      subtitles: [],
+      reply: "No pude obtener los subtítulos de este video (puede no tenerlos o YouTube bloqueó la consulta desde el servidor).",
+    };
   }
-  if (datos.sinReferencia) return { subtitles: [], reply: MENSAJE_SIN_REFERENCIA };
 
+  const datos = await buscarEntradas({
+    consulta: bloques.map((b) => b.texto).join(" ").slice(0, 8000),
+    idioma,
+    maxPalabras: 150,
+    maxPorPalabra: 1,
+  });
+
+  // Si no hay documentos, el flujo continúa: se muestran los subtítulos originales sin glosario
+  const sinDocs = datos.estado !== "ok";
   const subtitles = [
-    "Aviso: sin un modelo de IA no hay traducción de frases completas. Se muestran los subtítulos originales con las entradas que tus PDFs tienen para sus palabras.",
+    sinDocs
+      ? `Aviso: ${mensajeEstado(datos.estado)} Se muestran solo los subtítulos originales.`
+      : "Aviso: sin un modelo de IA no hay traducción de frases completas. Se muestran los subtítulos originales con las entradas que tus PDFs tienen para sus palabras.",
   ];
   for (const b of bloques) {
+    if (sinDocs) {
+      subtitles.push(`[${mmss(b.seg)}] ${b.texto}`);
+      continue;
+    }
     const vistas = new Set();
     const glosario = [];
     for (const tok of normalizar(b.texto).split(/\s+/)) {
-      if (vistas.has(tok) || !datos.resultados?.[tok]) continue;
+      if (vistas.has(tok) || !datos.resultados[tok]) continue;
       vistas.add(tok);
       glosario.push(recortar(datos.resultados[tok][0].texto, 70));
       if (glosario.length >= 4) break;
     }
     subtitles.push(
-      `[${mmss(b.seg)}] ${b.texto} → Glosario ${idioma}: ${
-        glosario.length ? glosario.join("; ") : "sin entradas en los documentos"
-      }`
+      `[${mmss(b.seg)}] ${b.texto} → Glosario ${idioma}: ${glosario.length ? glosario.join("; ") : "sin entradas en los documentos"}`
     );
   }
   return { subtitles };
@@ -290,15 +537,6 @@ async function moduloVideo(body) {
 const JUEGOS_VALIDOS = ["Adivinanzas", "Crucigramas", "Memoria", "Qillqa - Desafío"];
 const MENSAJE_JUEGO_SIN_DATOS =
   "No pude reconocer suficientes entradas de diccionario en tus PDFs para armar este juego. Verifica que tengan líneas como «palabra: significado».";
-
-function barajar(arreglo) {
-  const r = [...arreglo];
-  for (let i = r.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [r[i], r[j]] = [r[j], r[i]];
-  }
-  return r;
-}
 
 // Desordena una lista (palabras o letras) asegurando que no quede igual al original
 function desordenar(items) {
@@ -313,13 +551,14 @@ async function moduloJuego(body) {
   if (!JUEGOS_VALIDOS.includes(nombre)) throw err(400, "Juego no reconocido.");
 
   const idioma = IDIOMAS[Math.floor(Math.random() * IDIOMAS.length)];
-  const pedir = (cantidad, extra = {}) =>
-    llamarHerramientaJSON("entradas_para_juego", { cantidad, idioma, ...extra });
+  const pedir = (cantidad, extra = {}) => entradasParaJuego({ cantidad, idioma, ...extra });
   const marca = (d) => (d.filtrado ? ` (${idioma})` : "");
+  const sinDatos = (d) => (d.estado !== "ok" ? { reply: mensajeEstado(d.estado) } : null);
 
   if (nombre === "Adivinanzas") {
     const d = await pedir(1);
-    const e = d.entradas?.[0];
+    if (sinDatos(d)) return sinDatos(d);
+    const e = d.entradas[0];
     if (!e) return { reply: MENSAJE_JUEGO_SIN_DATOS };
     return {
       reply:
@@ -330,40 +569,39 @@ async function moduloJuego(body) {
 
   if (nombre === "Crucigramas") {
     const d = await pedir(4);
-    const es = d.entradas || [];
-    if (es.length < 3) return { reply: MENSAJE_JUEGO_SIN_DATOS };
-    const pistas = es.map((e, i) => `${i + 1}) «${e.der}» (${e.izq.length} letras)`).join("\n");
-    const respuestas = es.map((e, i) => `${i + 1}) ${e.izq}`).join("\n");
+    if (sinDatos(d)) return sinDatos(d);
+    if (d.entradas.length < 3) return { reply: MENSAJE_JUEGO_SIN_DATOS };
+    const pistas = d.entradas.map((e, i) => `${i + 1}) «${e.der}» (${e.izq.length} letras)`).join("\n");
+    const respuestas = d.entradas.map((e, i) => `${i + 1}) ${e.izq}`).join("\n");
     return { reply: `Mini crucigrama${marca(d)}. Pistas:\n${pistas}\n\nRespuestas:\n${respuestas}` };
   }
 
   if (nombre === "Memoria") {
     const d = await pedir(6);
-    const es = d.entradas || [];
+    if (sinDatos(d)) return sinDatos(d);
+    const es = d.entradas;
     if (es.length < 4) return { reply: MENSAJE_JUEGO_SIN_DATOS };
     const letras = "ABCDEF";
     const columnaB = barajar(es.map((e, i) => ({ texto: e.der, i })));
     const A = es.map((e, i) => `${i + 1}. ${e.izq}`).join("\n");
     const B = columnaB.map((x, k) => `${letras[k]}. ${x.texto}`).join("\n");
-    const resp = es
-      .map((e, i) => `${i + 1} → ${letras[columnaB.findIndex((x) => x.i === i)]}`)
-      .join("   ");
+    const resp = es.map((e, i) => `${i + 1} → ${letras[columnaB.findIndex((x) => x.i === i)]}`).join("   ");
     return { reply: `Memoria${marca(d)}. Une cada palabra con su pareja.\n\nColumna A:\n${A}\n\nColumna B:\n${B}\n\nRespuestas: ${resp}` };
   }
 
   // Qillqa - Desafío: ordenar una frase corta; si no hay frases, ordenar las letras de una palabra
   let d = await pedir(1, { minPalabras: 2, maxPalabras: 5 });
-  let e = d.entradas?.[0];
+  if (sinDatos(d)) return sinDatos(d);
+  let e = d.entradas[0];
   if (e) {
-    const palabras = e.izq.split(/\s+/);
     return {
       reply:
-        `Qillqa - Desafío${marca(d)}:\nOrdena las palabras para formar la frase: ${desordenar(palabras).join(" / ")}\n` +
+        `Qillqa - Desafío${marca(d)}:\nOrdena las palabras para formar la frase: ${desordenar(e.izq.split(/\s+/)).join(" / ")}\n` +
         `Pista: «${e.der}»\n\nRespuesta: ${e.izq}`,
     };
   }
   d = await pedir(1, { minPalabras: 1, maxPalabras: 1 });
-  e = d.entradas?.[0];
+  e = d.entradas[0];
   if (!e || e.izq.length < 4) return { reply: MENSAJE_JUEGO_SIN_DATOS };
   return {
     reply:
@@ -462,55 +700,50 @@ app.get("/", (req, res) => {
 // ======================= API =======================
 const api = express.Router();
 
+// Siempre responde 200: informa el estado de los documentos y del servidor MCP sin fallar
 api.get("/salud", async (req, res) => {
-  try {
-    const cliente = await obtenerCliente();
-    const { tools } = await cliente.listTools();
-    res.json({
-      ok: true,
-      modo: "autónomo: búsqueda directa en los PDFs, sin IA generativa",
-      herramientas: tools.map((t) => t.name),
-    });
-  } catch (e) {
-    console.error("Error en /salud:", e);
-    res.status(502).json({ ok: false, error: "No se pudo conectar con el servidor MCP." });
-  }
+  const corpus = await cargarCorpus("");
+  res.json({
+    ok: true,
+    modo: "autónomo: búsqueda directa en los PDFs, sin IA generativa",
+    documentos: { estado: corpus.estado, archivos: corpus.archivos, lineas: corpus.lineas.length },
+    mcp: await estadoMCP(),
+  });
 });
 
-api.get("/documentos", soloAdmin, async (req, res) => {
-  try {
-    const texto = await llamarHerramienta("listar_documentos");
-    const archivos = texto
-      .split("\n")
-      .map((linea) => linea.match(/^(.*) \((\d+) KB\)$/))
-      .filter(Boolean)
-      .map((m) => ({ nombre: m[1], tamanoKB: Number(m[2]) }));
-    res.json({ ok: true, total: archivos.length, archivos, mensaje: archivos.length ? undefined : texto });
-  } catch (e) {
-    console.error("Error en /documentos:", e);
-    res.status(502).json({ ok: false, error: e.message });
-  }
+api.get("/documentos", soloAdmin, (req, res) => {
+  const carpeta = carpetaDocumentos();
+  if (!carpeta) return res.json({ ok: true, total: 0, archivos: [], mensaje: mensajeEstado("sin_carpeta") });
+  const archivos = rutasRelativas(carpeta).map((rel) => {
+    let tam = 0;
+    try {
+      tam = fs.statSync(path.join(carpeta, rel)).size;
+    } catch {
+      /* se ignora */
+    }
+    return { nombre: rel, tamanoKB: Math.round(tam / 1024) };
+  });
+  res.json({ ok: true, total: archivos.length, archivos, mensaje: archivos.length ? undefined : mensajeEstado("sin_archivos") });
 });
 
 api.get("/documento", soloAdmin, async (req, res) => {
-  const nombre = req.query.nombre;
+  const nombre = String(req.query.nombre || "");
   if (!nombre) return res.status(400).json({ ok: false, error: "Falta el parámetro ?nombre=" });
-  try {
-    const texto = await llamarHerramienta("leer_documento", { nombre });
-    res.json({ ok: true, nombre, texto });
-  } catch (e) {
-    console.error("Error en /documento:", e);
-    res.status(502).json({ ok: false, error: e.message });
+  const carpeta = carpetaDocumentos();
+  if (!carpeta) return res.json({ ok: true, nombre, texto: "", mensaje: mensajeEstado("sin_carpeta") });
+
+  const completa = path.resolve(carpeta, nombre);
+  if (!completa.startsWith(path.resolve(carpeta) + path.sep)) {
+    return res.status(400).json({ ok: false, error: "Ruta no permitida." });
   }
+  const c = await leerTexto(completa);
+  if (!c) return res.json({ ok: true, nombre, texto: "", mensaje: "No se pudo leer ese archivo (no existe o no tiene texto legible)." });
+  res.json({ ok: true, nombre, texto: c.texto.slice(0, 20000) });
 });
 
 // Diagnóstico: cuántas líneas de tus PDFs se reconocen como "palabra: significado"
 api.get("/muestra", soloAdmin, async (req, res) => {
-  try {
-    res.json({ ok: true, ...(await llamarHerramientaJSON("muestra_vocabulario", { cantidad: 8 })) });
-  } catch (e) {
-    res.status(e.status || 502).json({ ok: false, error: e.message });
-  }
+  res.json({ ok: true, ...(await muestraVocabulario(8)) });
 });
 
 // Ruta que usa la página web: POST /api/mcp con { module, ... }
@@ -536,11 +769,16 @@ api.post("/mcp", limitarPeticiones, async (req, res) => {
     }
     res.json(salida);
   } catch (e) {
+    // Errores de la petición (400): se informan. Cualquier otro (incluido ENOENT): no se devuelve 500;
+    // se responde con un mensaje y el flujo de la web continúa.
+    if (e.status && e.status < 500) return res.status(e.status).json({ ok: false, error: e.message });
     console.error(`Error en módulo ${body.module}:`, e);
-    const status = e.status || 500;
-    res.status(status).json({
-      ok: false,
-      error: e.status ? e.message : "No se pudo procesar la solicitud.",
+    const faltaArchivo = e.code === "ENOENT";
+    res.json({
+      reply: faltaArchivo
+        ? mensajeEstado("sin_carpeta")
+        : "No pude procesar la solicitud en este momento. Inténtalo de nuevo en unos segundos.",
+      ...(body.module === "video_translation" ? { subtitles: [] } : {}),
     });
   }
 });
@@ -555,6 +793,7 @@ app.use((req, res) => {
 app.listen(PUERTO, HOST, () => {
   console.error(`Puente escuchando en http://${HOST}:${PUERTO}`);
   console.error(`Servidor MCP: ${RUTA_SERVIDOR_MCP} (existe: ${fs.existsSync(RUTA_SERVIDOR_MCP)})`);
+  console.error(`Carpeta de documentos: ${carpetaDocumentos() || "NO ENCONTRADA (el sistema responderá sin vocabulario)"}`);
   console.error(`index.html: ${path.join(__dirname, "index.html")} (existe: ${fs.existsSync(path.join(__dirname, "index.html"))})`);
   if (!CLAVE_API) console.error("AVISO: sin CLAVE_API, las rutas /documentos, /documento y /muestra están deshabilitadas.");
   if (ORIGEN_PERMITIDO === "*") console.error("AVISO: CORS abierto a cualquier origen. Define ORIGEN_PERMITIDO con la dirección de tu web.");
